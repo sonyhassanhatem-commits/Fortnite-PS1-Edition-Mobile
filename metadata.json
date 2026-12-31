@@ -1,0 +1,8 @@
+{
+  "name": "FORTNITE: PlayStation 1 Edition",
+  "description": "A faithful 1999 PlayStation 1 reimagining of Fortnite Battle Royale featuring low-poly 3D graphics, classic island POIs, building, harvesting, chests, AI opponents, and a shrinking storm.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

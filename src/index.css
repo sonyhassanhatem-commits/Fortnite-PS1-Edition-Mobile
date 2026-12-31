@@ -1,0 +1,252 @@
+@import "tailwindcss";
+
+@layer base {
+  html, body, #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    background-color: #050814;
+    font-family: "Trebuchet MS", "Arial Narrow", "Tahoma", sans-serif;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.ps1-pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.ps1-font {
+  font-family: "Impact", "Arial Black", "Trebuchet MS", sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.ps1-ui-font {
+  font-family: "Trebuchet MS", "Lucida Console", "Courier New", monospace;
+}
+
+.ps1-shadow {
+  text-shadow: 2px 2px 0px #000000, -1px -1px 0px #000000, 1px -1px 0px #000000, -1px 1px 0px #000000;
+}
+
+.ps1-bevel {
+  border-top: 2px solid rgba(255, 255, 255, 0.45);
+  border-left: 2px solid rgba(255, 255, 255, 0.35);
+  border-right: 2px solid rgba(0, 0, 0, 0.7);
+  border-bottom: 2px solid rgba(0, 0, 0, 0.85);
+}
+
+.ps1-bevel-inset {
+  border-top: 2px solid rgba(0, 0, 0, 0.75);
+  border-left: 2px solid rgba(0, 0, 0, 0.65);
+  border-right: 2px solid rgba(255, 255, 255, 0.3);
+  border-bottom: 2px solid rgba(255, 255, 255, 0.35);
+}
+
+.ps1-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.14) 3px,
+    rgba(0, 0, 0, 0.14) 4px
+  );
+}
+
+.ps1-dither-panel {
+  background-image: repeating-conic-gradient(
+    rgba(255, 255, 255, 0.045) 0% 25%,
+    rgba(0, 0, 0, 0.14) 0% 50%
+  );
+  background-size: 6px 6px;
+}
+
+.ps1-sunburst {
+  background-image: repeating-conic-gradient(
+    from 0deg,
+    rgba(250, 204, 21, 0.24) 0deg 15deg,
+    rgba(11, 31, 68, 0.15) 15deg 30deg
+  );
+  animation: ps1-spin-slow 18s steps(24) infinite;
+}
+
+.ps1-beam-vignette {
+  box-shadow: inset 0 0 90px rgba(56, 228, 255, 0.55), inset 0 0 28px rgba(37, 99, 235, 0.65);
+}
+
+@keyframes ps1-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ps1-pop-in {
+  0% {
+    transform: scale(0.86);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.ps1-pop-in {
+  animation: ps1-pop-in 0.28s steps(6) forwards;
+}
+
+@keyframes ps1-twinkle {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+}
+
+.ps1-twinkle {
+  animation: ps1-twinkle 0.9s steps(2) infinite;
+}
+
+/* Fortnite-inspired UI system (keeps PS1 3D viewport untouched) */
+.fn-font {
+  font-family: "Barlow Condensed", "Impact", "Arial Black", sans-serif;
+  font-style: italic;
+  letter-spacing: 0.03em;
+}
+
+.fn-ui-font {
+  font-family: "Plus Jakarta Sans", "Trebuchet MS", sans-serif;
+}
+
+.fn-skew {
+  transform: skewX(-6deg);
+}
+
+.fn-unskew {
+  transform: skewX(6deg);
+}
+
+.fn-panel {
+  background: linear-gradient(160deg, rgba(16, 48, 118, 0.94) 0%, rgba(8, 25, 66, 0.96) 100%);
+  border: 1px solid rgba(90, 198, 255, 0.35);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px);
+}
+
+.fn-play-btn {
+  background: linear-gradient(180deg, #fff038 0%, #f5c100 100%);
+  color: #0b1936;
+  box-shadow: 0 6px 0 #9f6d00, 0 12px 26px rgba(255, 214, 0, 0.32);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease, box-shadow 140ms ease;
+}
+
+.fn-play-btn:hover {
+  filter: brightness(1.06);
+  transform: skewX(-6deg) translateY(-2px);
+  box-shadow: 0 8px 0 #9f6d00, 0 16px 30px rgba(255, 214, 0, 0.42);
+}
+
+.fn-play-btn:active {
+  transform: skewX(-6deg) translateY(3px);
+  box-shadow: 0 3px 0 #9f6d00, 0 6px 14px rgba(255, 214, 0, 0.24);
+}
+
+@keyframes fn-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.fn-drawer-in {
+  animation: fn-drawer-in 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fn-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fn-fade-in {
+  animation: fn-fade-in 160ms ease forwards;
+}
+
+@keyframes fn-dmg-pop {
+  0% {
+    transform: translate(-50%, -50%) scale(0.55);
+    opacity: 0;
+  }
+  18% {
+    transform: translate(-50%, -70%) scale(1.25);
+    opacity: 1;
+  }
+  42% {
+    transform: translate(-50%, -90%) scale(1.0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -140%) scale(0.88);
+    opacity: 0;
+  }
+}
+
+.fn-dmg-pop {
+  animation: fn-dmg-pop 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  -webkit-text-stroke: 1.5px rgba(0, 0, 0, 0.92);
+  paint-order: stroke fill;
+}
+
+@keyframes fn-hitmarker-pop {
+  0% {
+    transform: translate(-50%, -50%) scale(1.45);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(0.95);
+    opacity: 0;
+  }
+}
+
+.fn-hitmarker-pop {
+  animation: fn-hitmarker-pop 190ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fn-drawer-in,
+  .fn-fade-in,
+  .fn-play-btn,
+  .fn-dmg-pop,
+  .fn-hitmarker-pop {
+    animation: none !important;
+    transition: none !important;
+  }
+}
