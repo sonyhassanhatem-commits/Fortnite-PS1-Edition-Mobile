@@ -1,5 +1,14 @@
 import type { BuildPlacement } from './rules';
-import { CONFIGURED_SERVER_URL, resolveWebSocketUrl } from './platform';
+import {
+  IS_MOBILE_ONLY_BUILD,
+  getActiveServerUrl,
+  getStoredServerUrl,
+  isLocalAppShellHost,
+  isPrivatePreviewHost,
+  resolveHttpApiUrl,
+  resolveWebSocketUrl,
+  setStoredServerUrl,
+} from './platform';
 import type {
   BuildEditState,
   CharacterAnimState,
@@ -137,8 +146,19 @@ export interface PlayerSearchResult {
   relation: 'friend' | 'incoming' | 'outgoing' | 'none';
 }
 
+export type NetConnectionState = 'connecting' | 'connected' | 'offline';
+
 export interface NetSnapshot {
   connected: boolean;
+  connectionState: NetConnectionState;
+  serverUrl: string;
+  usingCustomServerUrl: boolean;
+  lastError: string | null;
+  localIdentity: {
+    playerId: string;
+    friendCode: string;
+    displayName: string;
+  };
   profile: NetProfile | null;
   onlinePlayers: OnlinePlayerSummary[];
   friends: FriendEntry[];
@@ -154,13 +174,29 @@ export interface NetSnapshot {
 }
 
 const TAB_IDENTITY_KEY = 'fortnite_ps1_net_tab_v2';
+const MOBILE_IDENTITY_KEY = 'fortnite_ps1_net_mobile_v1';
 const LEGACY_NAME_KEY = 'fortnite_ps1_last_name_v1';
 
-function loadOrCreateIdentity(): { playerId: string; friendCode: string; displayName: string } {
+function getIdentityStorage(): Storage | null {
   try {
-    // Use sessionStorage per tab so opening a second tab in the same browser
-    // creates a distinct player instead of kicking out the first tab!
-    const raw = sessionStorage.getItem(TAB_IDENTITY_KEY);
+    // On the native mobile APK, persist identity in localStorage so friends and
+    // friend codes survive closing the app. On desktop web, keep sessionStorage
+    // per tab so opening a second tab creates a distinct test player.
+    return IS_MOBILE_ONLY_BUILD ? localStorage : sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function getIdentityKey(): string {
+  return IS_MOBILE_ONLY_BUILD ? MOBILE_IDENTITY_KEY : TAB_IDENTITY_KEY;
+}
+
+function loadOrCreateIdentity(): { playerId: string; friendCode: string; displayName: string } {
+  const storage = getIdentityStorage();
+  const key = getIdentityKey();
+  try {
+    const raw = storage?.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed.playerId === 'string' && parsed.playerId.length >= 6) {
@@ -182,7 +218,7 @@ function loadOrCreateIdentity(): { playerId: string; friendCode: string; display
     displayName: `Player ${num}`,
   };
   try {
-    sessionStorage.setItem(TAB_IDENTITY_KEY, JSON.stringify(id));
+    storage?.setItem(key, JSON.stringify(id));
   } catch {
     // ignore
   }
@@ -190,9 +226,11 @@ function loadOrCreateIdentity(): { playerId: string; friendCode: string; display
 }
 
 function saveIdentity(profile: NetProfile): void {
+  const storage = getIdentityStorage();
+  const key = getIdentityKey();
   try {
-    sessionStorage.setItem(
-      TAB_IDENTITY_KEY,
+    storage?.setItem(
+      key,
       JSON.stringify({
         playerId: profile.playerId,
         friendCode: profile.friendCode,
@@ -208,6 +246,7 @@ function saveIdentity(profile: NetProfile): void {
 export class NetClient {
   private ws: WebSocket | null = null;
   private reconnectTimer: number | null = null;
+  private connectTimeoutTimer: number | null = null;
   private heartbeatTimer: number | null = null;
   private disposed = false;
   private noticeTimer: number | null = null;
@@ -215,9 +254,16 @@ export class NetClient {
   private platform: ClientPlatform = 'desktop';
   private status: OnlineStatus = 'lobby';
   private identity = loadOrCreateIdentity();
+  private activeServerUrl = getActiveServerUrl();
+  private retryAttempt = 0;
 
   private state: NetSnapshot = {
     connected: false,
+    connectionState: 'connecting',
+    serverUrl: this.activeServerUrl,
+    usingCustomServerUrl: Boolean(getStoredServerUrl()),
+    lastError: null,
+    localIdentity: { ...this.identity },
     profile: null,
     onlinePlayers: [],
     friends: [],
@@ -254,7 +300,55 @@ export class NetClient {
     this.skinId = initialSkin;
     this.platform = platform;
     this.disposed = false;
+    this.activeServerUrl = getActiveServerUrl();
+    this.state.serverUrl = this.activeServerUrl;
+    this.state.usingCustomServerUrl = Boolean(getStoredServerUrl());
     this.openSocket();
+  }
+
+  public setServerUrl(rawUrl: string): void {
+    setStoredServerUrl(rawUrl);
+    this.activeServerUrl = getActiveServerUrl();
+    this.state.serverUrl = this.activeServerUrl;
+    this.state.usingCustomServerUrl = Boolean(getStoredServerUrl());
+    this.state.lastError = null;
+    this.retryAttempt = 0;
+    this.reconnectNow();
+  }
+
+  public reconnectNow(): void {
+    this.disposed = false;
+    this.clearTimers();
+    if (this.ws) {
+      const old = this.ws;
+      this.ws = null;
+      try {
+        old.close();
+      } catch {
+        // ignore
+      }
+    }
+    this.retryAttempt = 0;
+    this.state.connected = false;
+    this.state.connectionState = 'connecting';
+    this.state.lastError = null;
+    this.emit();
+    this.openSocket();
+  }
+
+  private clearTimers(): void {
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.connectTimeoutTimer !== null) {
+      window.clearTimeout(this.connectTimeoutTimer);
+      this.connectTimeoutTimer = null;
+    }
+    if (this.heartbeatTimer !== null) {
+      window.clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
   }
 
   public getMyTeamId(): number {
@@ -275,14 +369,7 @@ export class NetClient {
 
   public dispose(): void {
     this.disposed = true;
-    if (this.reconnectTimer !== null) {
-      window.clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    if (this.heartbeatTimer !== null) {
-      window.clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
-    }
+    this.clearTimers();
     if (this.noticeTimer !== null) {
       window.clearTimeout(this.noticeTimer);
       this.noticeTimer = null;
@@ -330,24 +417,108 @@ export class NetClient {
     }
   }
 
+  private hasUsableTarget(): boolean {
+    if (this.activeServerUrl) return true;
+    if (IS_MOBILE_ONLY_BUILD) return false;
+    // In Capacitor WebView without a server URL, window.location.host is localhost with no backend
+    const isCapacitorNative =
+      typeof window !== 'undefined' &&
+      Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+    if (isCapacitorNative && isLocalAppShellHost(window.location.hostname)) return false;
+    return true;
+  }
+
+  private async diagnoseServerFailure(): Promise<void> {
+    if (!this.activeServerUrl) return;
+    if (isPrivatePreviewHost(this.activeServerUrl)) {
+      this.state.lastError = 'This preview URL requires sign-in. Publish the app or enter a public server URL.';
+      this.emit();
+      return;
+    }
+    const healthUrl = resolveHttpApiUrl(
+      this.activeServerUrl,
+      '/api/online/health',
+      window.location.origin
+    );
+    try {
+      const resp = await fetch(healthUrl, { method: 'GET', redirect: 'manual', cache: 'no-store' });
+      if (resp.type === 'opaqueredirect' || (resp.status >= 300 && resp.status < 400)) {
+        this.state.lastError = 'Server URL redirected to sign-in. Use a public server URL without login.';
+      } else if (resp.status === 404) {
+        this.state.lastError = 'Server URL returned 404. Publish the app or check the server URL.';
+      } else if (!resp.ok) {
+        this.state.lastError = `Server returned HTTP ${resp.status}.`;
+      } else {
+        this.state.lastError = 'WebSocket connection was blocked or closed by the server.';
+      }
+    } catch {
+      this.state.lastError = 'Could not reach the cross-play server. Check your URL or internet connection.';
+    }
+    this.emit();
+  }
+
   private openSocket(): void {
     if (this.disposed) return;
+    if (!this.hasUsableTarget()) {
+      this.state.connected = false;
+      this.state.connectionState = 'offline';
+      this.state.lastError = 'No cross-play server URL is set. Paste your published server URL below to connect.';
+      this.emit();
+      return;
+    }
+    if (isPrivatePreviewHost(this.activeServerUrl)) {
+      this.state.connected = false;
+      this.state.connectionState = 'offline';
+      this.state.lastError = 'This preview URL requires sign-in. Publish the app or paste a public server URL below.';
+      this.emit();
+      return;
+    }
+
     const url = resolveWebSocketUrl(
-      CONFIGURED_SERVER_URL,
+      this.activeServerUrl,
       window.location.protocol,
       window.location.host
     );
+    this.state.connectionState = 'connecting';
+    this.emit();
+
     let ws: WebSocket;
     try {
       ws = new WebSocket(url);
     } catch {
-      this.scheduleReconnect();
+      this.state.connected = false;
+      this.state.connectionState = 'offline';
+      this.state.lastError = 'Invalid server URL. Enter a valid https:// server address.';
+      this.emit();
       return;
     }
     this.ws = ws;
 
+    if (this.connectTimeoutTimer !== null) window.clearTimeout(this.connectTimeoutTimer);
+    this.connectTimeoutTimer = window.setTimeout(() => {
+      this.connectTimeoutTimer = null;
+      if (this.ws === ws && ws.readyState === WebSocket.CONNECTING) {
+        this.state.connected = false;
+        this.state.connectionState = 'offline';
+        this.state.lastError = 'Timed out connecting to cross-play server.';
+        this.emit();
+        try {
+          ws.close();
+        } catch {
+          // ignore
+        }
+      }
+    }, 6000);
+
     ws.addEventListener('open', () => {
+      if (this.connectTimeoutTimer !== null) {
+        window.clearTimeout(this.connectTimeoutTimer);
+        this.connectTimeoutTimer = null;
+      }
+      this.retryAttempt = 0;
       this.state.connected = true;
+      this.state.connectionState = 'connected';
+      this.state.lastError = null;
       this.send({
         type: 'profile:hello',
         playerId: this.identity.playerId,
@@ -381,6 +552,7 @@ export class NetClient {
           displayName: prof.displayName,
         };
         saveIdentity(prof);
+        this.state.localIdentity = { ...this.identity };
         this.state.profile = prof;
         const fr = msg.friends as {
           friends: FriendEntry[];
@@ -506,23 +678,38 @@ export class NetClient {
     });
 
     ws.addEventListener('close', () => {
+      if (this.connectTimeoutTimer !== null) {
+        window.clearTimeout(this.connectTimeoutTimer);
+        this.connectTimeoutTimer = null;
+      }
       if (this.ws === ws) this.ws = null;
+      const wasConnected = this.state.connected;
       this.state.connected = false;
+      this.state.connectionState = 'offline';
+      if (!wasConnected && !this.state.lastError) {
+        if (this.activeServerUrl) {
+          void this.diagnoseServerFailure();
+        } else {
+          this.state.lastError = 'Could not reach the cross-play server.';
+        }
+      }
       this.emit();
       this.scheduleReconnect();
     });
 
     ws.addEventListener('error', () => {
-      // Close handler will reconnect cleanly
+      // Close handler reports diagnostics and schedules backoff reconnect
     });
   }
 
   private scheduleReconnect(): void {
     if (this.disposed || this.reconnectTimer !== null) return;
+    const delayMs = Math.min(15000, 2000 * Math.pow(1.5, Math.min(this.retryAttempt, 5)));
+    this.retryAttempt++;
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
       this.openSocket();
-    }, 2000);
+    }, delayMs);
   }
 
   // Profile & Friends
@@ -530,26 +717,50 @@ export class NetClient {
     if (opts.skinId) this.skinId = opts.skinId;
     if (opts.status) this.status = opts.status;
     if (opts.platform) this.platform = opts.platform;
-    if (opts.displayName && this.state.profile) {
+    if (opts.displayName) {
       this.identity.displayName = opts.displayName;
-      this.state.profile = { ...this.state.profile, displayName: opts.displayName };
-      saveIdentity(this.state.profile);
+      this.state.localIdentity = { ...this.identity };
+      if (this.state.profile) {
+        this.state.profile = { ...this.state.profile, displayName: opts.displayName };
+        saveIdentity(this.state.profile);
+      } else {
+        saveIdentity({
+          ...this.identity,
+          skinId: this.skinId,
+        });
+      }
       this.emit();
     }
     this.send({ type: 'profile:update', ...opts });
   }
 
   public searchPlayers(query: string): void {
-    this.state.searching = true;
-    this.emit();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.state.searching = true;
+      this.emit();
       this.send({ type: 'players:search', query });
       return;
     }
+    if (!this.hasUsableTarget() || isPrivatePreviewHost(this.activeServerUrl)) {
+      this.state.searching = false;
+      this.state.searchResults = [];
+      this.emit();
+      return;
+    }
+    this.state.searching = true;
+    this.emit();
     const pid = encodeURIComponent(this.identity.playerId);
     const q = encodeURIComponent(query);
-    fetch(`/api/online/players?q=${q}&playerId=${pid}`)
-      .then((r) => r.json())
+    const apiUrl = resolveHttpApiUrl(
+      this.activeServerUrl,
+      `/api/online/players?q=${q}&playerId=${pid}`,
+      window.location.origin
+    );
+    fetch(apiUrl, { cache: 'no-store' })
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .then((data: { players?: PlayerSearchResult[] }) => {
         this.state.searchResults = data.players ?? [];
         this.state.searching = false;

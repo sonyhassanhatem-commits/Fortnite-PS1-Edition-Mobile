@@ -22,12 +22,15 @@ Regular web builds (`npm run build`) keep full desktop + mobile cross-play suppo
 
 Pushing a version tag like `v1.0.0` also attaches `app-debug.apk` directly to a GitHub Release.
 
-## Optional: Point Online Cross-Play at Your Own Server
-By default, the APK connects to the deployed server URL baked into `.github/workflows/build-apk.yml`.
-To use a different server:
-- In GitHub, open **Settings -> Secrets and variables -> Actions -> Variables**.
-- Add a repository variable named `VITE_SERVER_URL` set to your server's `https://...` URL (without needing `/ws`).
-- Re-run the **Build Mobile-Only Android APK** workflow.
+## Enable Online Cross-Play (PC + Mobile APK)
+The Android APK cannot connect to private AI Studio `ais-dev-*` preview URLs (they require Google login cookies) or unpublished `ais-pre-*` URLs (they return 404). To play cross-platform online with friends:
+
+1. Publish this app (or deploy `server.ts` with `npm run build && npm start` to a Node host like Render, Railway, or Fly.io) to get a **public `https://` URL** with no login screen.
+2. Either:
+   - **In the APK (no rebuild needed):** Open **Friends**, paste your public `https://` URL into **Cross-Play Server**, and tap **Connect**; **or**
+   - **Bake it into the APK:** In GitHub, open **Settings -> Secrets and variables -> Actions -> Variables**, add `VITE_SERVER_URL` set to your public `https://` URL (without `/ws`), and re-run the **Build Mobile-Only Android APK** workflow.
+
+Once both web and APK clients use the same public server URL, players appear together in the **Friends** tab and can play 1v1, Island, and Duos cross-play.
 
 ## Build Locally (Requires Node 22+, Java 21, and Android SDK)
 ```bash

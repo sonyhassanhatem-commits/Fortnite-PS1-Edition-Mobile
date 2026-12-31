@@ -50,7 +50,7 @@ jobs:
       - name: Build mobile-only web bundle
         env:
           VITE_MOBILE_ONLY: "true"
-          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL || 'https://ais-pre-m5acczhudohenah66r5obh-299831937273.europe-west2.run.app' }}
+          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
         run: npm run build:mobile
 
       - name: Sync Capacitor Android project

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { netClient, NetSnapshot, RoomMode } from '../game/netClient';
+import { IS_MOBILE_ONLY_BUILD } from '../game/platform';
 import { SKINS } from '../game/types';
 
 interface FriendsModalProps {
@@ -67,25 +68,35 @@ export function FriendsModal({
   onQuickJoin,
 }: FriendsModalProps) {
   const [tab, setTab] = useState<Tab>('players');
-  const [nameInput, setNameInput] = useState(snap.profile?.displayName ?? '');
+  const [nameInput, setNameInput] = useState(snap.profile?.displayName ?? snap.localIdentity.displayName);
   const [editingName, setEditingName] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [roomCodeInput, setRoomCodeInput] = useState('');
+  const [serverInput, setServerInput] = useState(snap.serverUrl);
+  const [showServerPanel, setShowServerPanel] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [copied, setCopied] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
-  const myId = snap.profile?.playerId ?? '';
+  const myId = snap.profile?.playerId ?? snap.localIdentity.playerId;
+  const shownName = snap.profile?.displayName ?? snap.localIdentity.displayName;
+  const shownCode = snap.profile?.friendCode ?? snap.localIdentity.friendCode;
+  const isOnline = snap.connectionState === 'connected';
+  const isConnecting = snap.connectionState === 'connecting';
   const friendIds = new Set(snap.friends.map((f) => f.playerId));
   const outgoingIds = new Set(snap.outgoingRequests.map((f) => f.playerId));
   const incomingIds = new Set(snap.incomingRequests.map((f) => f.playerId));
 
   // Keep local name input synced
   useEffect(() => {
-    if (!editingName && snap.profile?.displayName) {
-      setNameInput(snap.profile.displayName);
+    if (!editingName) {
+      setNameInput(snap.profile?.displayName ?? snap.localIdentity.displayName);
     }
-  }, [snap.profile?.displayName, editingName]);
+  }, [snap.profile?.displayName, snap.localIdentity.displayName, editingName]);
+
+  useEffect(() => {
+    setServerInput(snap.serverUrl);
+  }, [snap.serverUrl]);
 
   // Live debounced search
   useEffect(() => {
@@ -120,7 +131,7 @@ export function FriendsModal({
   };
 
   const handleCopyCode = async () => {
-    const code = snap.profile?.friendCode;
+    const code = shownCode;
     if (!code) return;
     try {
       await navigator.clipboard.writeText(code);
@@ -129,6 +140,11 @@ export function FriendsModal({
     } catch {
       // Ignore clipboard failures
     }
+  };
+
+  const handleSaveServerUrl = () => {
+    netClient.setServerUrl(serverInput);
+    setShowServerPanel(false);
   };
 
   const handleJoinRoom = () => {
@@ -227,7 +243,7 @@ export function FriendsModal({
 
           {/* Compact Profile Row */}
           <div className="flex items-center gap-2.5 p-2 rounded-md bg-[#05122e]/65 border border-white/10">
-            <SkinAvatar skinId={snap.profile?.skinId ?? 'ramirez'} online={snap.connected} />
+            <SkinAvatar skinId={snap.profile?.skinId ?? 'ramirez'} online={isOnline} />
             <div className="flex-1 min-w-0">
               {editingName ? (
                 <div className="flex items-center gap-1.5">
@@ -241,7 +257,7 @@ export function FriendsModal({
                       if (e.key === 'Enter') handleSaveName();
                       if (e.key === 'Escape') {
                         e.stopPropagation();
-                        setNameInput(snap.profile?.displayName ?? '');
+                        setNameInput(shownName);
                         setEditingName(false);
                       }
                     }}
@@ -256,26 +272,111 @@ export function FriendsModal({
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setEditingName(true)}
-                  className="fn-ui-font text-xs font-extrabold text-white hover:text-[#ffe824] truncate block max-w-full cursor-pointer text-left"
-                  title="Edit name"
-                >
-                  {snap.profile?.displayName ?? 'Loading...'}
-                </button>
+                <div className="flex items-center justify-between gap-1.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setEditingName(true)}
+                    className="fn-ui-font text-xs font-extrabold text-white hover:text-[#ffe824] truncate block max-w-full cursor-pointer text-left"
+                    title="Edit name"
+                  >
+                    {shownName}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="friends-server-status-btn"
+                    onClick={() => setShowServerPanel((v) => !v)}
+                    className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wide cursor-pointer border ${
+                      isOnline
+                        ? 'bg-[#14532d]/80 text-[#86efac] border-[#4ade80]/50'
+                        : isConnecting
+                          ? 'bg-[#713f12]/80 text-[#fde047] border-[#facc15]/50'
+                          : 'bg-[#7f1d1d]/80 text-[#fecaca] border-[#f87171]/50'
+                    }`}
+                    title="Configure cross-play server"
+                  >
+                    {isOnline ? 'Online' : isConnecting ? 'Connecting' : 'Offline'}
+                  </button>
+                </div>
               )}
-              {snap.profile && (
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                className="fn-ui-font text-[11px] text-sky-300 hover:text-[#ffe824] tabular-nums cursor-pointer"
+              >
+                {shownCode} {copied ? '· Copied' : '· Copy'}
+              </button>
+            </div>
+          </div>
+
+          {/* Server Connection / Override Panel */}
+          {(!isOnline || showServerPanel) && (
+            <div
+              data-testid="friends-server-panel"
+              className="mt-2 p-2.5 rounded-md bg-[#05122e]/85 border border-[#38e4ff]/30 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="fn-ui-font text-[10px] font-black uppercase tracking-wider text-[#7cecff]">
+                  Cross-Play Server
+                </span>
+                {snap.usingCustomServerUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setServerInput('');
+                      netClient.setServerUrl('');
+                    }}
+                    className="fn-ui-font text-[10px] font-bold text-sky-300 hover:text-white cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+              {snap.lastError && (
+                <p
+                  data-testid="friends-server-error"
+                  className="fn-ui-font text-[10.5px] leading-snug text-rose-200"
+                >
+                  {snap.lastError}
+                </p>
+              )}
+              {!snap.lastError && isConnecting && (
+                <p className="fn-ui-font text-[10.5px] leading-snug text-sky-200/80">
+                  Connecting to online lobby...
+                </p>
+              )}
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="url"
+                  data-testid="friends-server-url-input"
+                  value={serverInput}
+                  onChange={(e) => setServerInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveServerUrl();
+                  }}
+                  placeholder="https://your-server.example.com"
+                  className="flex-1 min-w-0 px-2 py-1.5 rounded bg-[#071a45] border border-white/15 focus:border-[#38e4ff] text-[11px] fn-ui-font text-white placeholder:text-sky-200/45 outline-none"
+                />
                 <button
                   type="button"
-                  onClick={handleCopyCode}
-                  className="fn-ui-font text-[11px] text-sky-300 hover:text-[#ffe824] tabular-nums cursor-pointer"
+                  data-testid="friends-server-connect-btn"
+                  onClick={handleSaveServerUrl}
+                  className="px-2.5 py-1.5 rounded bg-[#38e4ff] hover:bg-[#7cecff] text-[#041434] text-[11px] font-extrabold cursor-pointer shrink-0"
                 >
-                  {snap.profile.friendCode} {copied ? '· Copied' : '· Copy'}
+                  Connect
+                </button>
+              </div>
+              {!isOnline && (
+                <button
+                  type="button"
+                  data-testid="friends-server-retry-btn"
+                  onClick={() => netClient.reconnectNow()}
+                  className="w-full py-1 rounded bg-white/10 hover:bg-white/20 text-white fn-ui-font text-[10.5px] font-bold cursor-pointer"
+                >
+                  Retry Connection
                 </button>
               )}
             </div>
-          </div>
+          )}
 
           {/* 2 Simple Tabs */}
           <div className="grid grid-cols-2 gap-1 p-1 mt-3 rounded-md bg-[#05122e]/75 border border-white/10">
@@ -374,9 +475,15 @@ export function FriendsModal({
               {/* Unified Friends & Online List */}
               {unifiedPlayers.length === 0 ? (
                 <div className="py-8 px-4 rounded-md bg-[#05122e]/40 border border-white/10 text-center fn-ui-font text-xs text-sky-200/75">
-                  {trimmedQuery
-                    ? `No player found for "${trimmedQuery}".`
-                    : 'No other players online yet. Open another tab to test Squads & Lobbies.'}
+                  {!isOnline
+                    ? isConnecting
+                      ? 'Connecting to cross-play server...'
+                      : 'Connect to a live cross-play server above to see friends and online players.'
+                    : trimmedQuery
+                      ? `No player found for "${trimmedQuery}".`
+                      : IS_MOBILE_ONLY_BUILD
+                        ? 'No other players online right now. Share your friend code to team up!'
+                        : 'No other players online yet. Open another tab to test Squads & Lobbies.'}
                 </div>
               ) : (
                 <div className="space-y-1.5">
