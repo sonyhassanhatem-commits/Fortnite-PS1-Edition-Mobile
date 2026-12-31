@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { IS_MOBILE_ONLY_BUILD } from '../game/platform';
 import { canDropSlotItem } from '../game/rules';
 import { getItemSpriteDataUrl } from '../game/sprites';
 import {
@@ -489,12 +490,12 @@ export function GameHUD({
   onSpawnSandboxBot,
 }: GameHUDProps) {
   const compass = getCompassLabel(hud.yawDeg);
-  const effectiveMobilePort = Boolean(isMobilePort || touchControlsActive);
+  const effectiveMobilePort = IS_MOBILE_ONLY_BUILD ? true : Boolean(isMobilePort || touchControlsActive);
   const splitCount: 1 | 2 | 3 | 4 = effectiveMobilePort ? 1 : (hud.splitPlayerCount ?? (hud.twoPlayer && hud.p2 ? 2 : 1));
-  const isSplit2P = Boolean(splitCount === 2 && hud.p2 && hud.screen !== 'gameover');
-  const isQuadSplit = Boolean(splitCount >= 3 && hud.p2 && hud.p3 && hud.screen !== 'gameover');
-  const isSplit = isSplit2P || isQuadSplit;
-  const touchActive = Boolean(touchControlsActive && !isSplit);
+  const isSplit2P = IS_MOBILE_ONLY_BUILD ? false : Boolean(splitCount === 2 && hud.p2 && hud.screen !== 'gameover');
+  const isQuadSplit = IS_MOBILE_ONLY_BUILD ? false : Boolean(splitCount >= 3 && hud.p2 && hud.p3 && hud.screen !== 'gameover');
+  const isSplit = IS_MOBILE_ONLY_BUILD ? false : (isSplit2P || isQuadSplit);
+  const touchActive = IS_MOBILE_ONLY_BUILD ? true : Boolean(touchControlsActive && !isSplit);
   const [vp, setVp] = useState<{ w: number; h: number }>(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 390,
     h: typeof window !== 'undefined' ? window.innerHeight : 844,
@@ -2025,7 +2026,7 @@ export function GameHUD({
               >
                 RESUME MATCH
               </button>
-              {onToggleTouchpad && (
+              {!IS_MOBILE_ONLY_BUILD && onToggleTouchpad && (
                 <button
                   type="button"
                   data-testid="pause-touch-toggle"

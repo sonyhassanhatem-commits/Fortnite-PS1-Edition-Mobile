@@ -1,0 +1,12 @@
+{
+	"appId": "com.fortniteps1.mobile",
+	"appName": "Fortnite PS1 Mobile",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"backgroundColor": "#050814",
+		"allowMixedContent": false
+	}
+}

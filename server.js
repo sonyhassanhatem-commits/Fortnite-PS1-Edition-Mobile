@@ -10,6 +10,40 @@ var __dirname = path.dirname(__filename);
 var PORT = Number(process.env.PORT || 3e3);
 var isProd = process.env.NODE_ENV === "production";
 var DATA_FILE = path.join(__dirname, ".local-online-data.json");
+function normalizeRoomMode(raw) {
+  if (raw === "island_duos") return "island_duos";
+  if (raw === "island") return "island";
+  return "arena_1v1";
+}
+function normalizePlatform(raw) {
+  return raw === "mobile" ? "mobile" : "desktop";
+}
+function roomStatusForMode(mode) {
+  if (mode === "arena_1v1") return "in_1v1";
+  if (mode === "island_duos") return "in_duos";
+  return "in_island";
+}
+function roomLabelForMode(mode) {
+  if (mode === "arena_1v1") return "1v1 Arena";
+  if (mode === "island_duos") return "Duos Island";
+  return "Island";
+}
+function syncRoomTeams(room) {
+  if (room.mode !== "island_duos") {
+    room.teams = {};
+    return;
+  }
+  const ordered = [];
+  if (room.memberIds.includes(room.hostId)) ordered.push(room.hostId);
+  for (const id of room.memberIds) {
+    if (!ordered.includes(id)) ordered.push(id);
+  }
+  const next = {};
+  ordered.forEach((id, idx) => {
+    next[id] = Math.floor(idx / 2) + 1;
+  });
+  room.teams = next;
+}
 function loadData() {
   try {
     if (fs.existsSync(DATA_FILE)) {
@@ -152,11 +186,13 @@ function serializeOnlineList() {
     friendCode: c.friendCode,
     displayName: c.displayName,
     skinId: c.skinId,
+    platform: c.platform,
     status: c.status,
     roomId: c.roomId
   }));
 }
 function serializeRoom(room) {
+  if (room.mode === "island_duos") syncRoomTeams(room);
   return {
     id: room.id,
     name: room.name,
@@ -171,6 +207,8 @@ function serializeRoom(room) {
         displayName: c?.displayName ?? p?.displayName ?? "Player",
         friendCode: c?.friendCode ?? p?.friendCode ?? "PS1-0000",
         skinId: c?.skinId ?? p?.skinId ?? "ramirez",
+        platform: c?.platform ?? "desktop",
+        teamId: room.mode === "island_duos" ? room.teams[id] ?? 1 : void 0,
         online: !!c
       };
     })
@@ -247,6 +285,7 @@ function leaveCurrentRoom(playerId) {
     if (room.hostId === playerId) {
       room.hostId = room.memberIds[0];
     }
+    syncRoomTeams(room);
     broadcastRoom(roomId, { type: "room:updated", room: serializeRoom(room) });
   }
 }
@@ -259,8 +298,9 @@ function joinRoom(playerId, roomId) {
   if (!room.memberIds.includes(playerId)) {
     room.memberIds.push(playerId);
   }
+  syncRoomTeams(room);
   client.roomId = room.id;
-  client.status = room.started ? room.mode === "arena_1v1" ? "in_1v1" : "in_island" : "lobby";
+  client.status = room.started ? roomStatusForMode(room.mode) : "lobby";
   safeSend(client.ws, { type: "room:joined", room: serializeRoom(room) });
   const existingBuilds = Object.values(room.builds);
   if (room.started && existingBuilds.length > 0) {
@@ -359,13 +399,15 @@ async function start() {
           } catch {
           }
         }
-        const status = msg.status === "in_1v1" || msg.status === "in_island" ? msg.status : existing?.status ?? "lobby";
+        const status = msg.status === "in_1v1" || msg.status === "in_island" || msg.status === "in_duos" ? msg.status : existing?.status ?? "lobby";
+        const platform = normalizePlatform(msg.platform ?? existing?.platform);
         clients.set(prof2.playerId, {
           ws,
           playerId: prof2.playerId,
           friendCode: prof2.friendCode,
           displayName: prof2.displayName,
           skinId: prof2.skinId,
+          platform,
           status,
           roomId: existing?.roomId ?? null,
           lastSeen: Date.now()
@@ -401,7 +443,10 @@ async function start() {
           client.skinId = msg.skinId;
           prof.skinId = msg.skinId;
         }
-        if (msg.status === "lobby" || msg.status === "in_1v1" || msg.status === "in_island") {
+        if (msg.platform === "mobile" || msg.platform === "desktop") {
+          client.platform = msg.platform;
+        }
+        if (msg.status === "lobby" || msg.status === "in_1v1" || msg.status === "in_island" || msg.status === "in_duos") {
           client.status = msg.status;
         }
         scheduleSave();
@@ -525,22 +570,24 @@ async function start() {
       }
       if (type === "room:create") {
         leaveCurrentRoom(activePlayerId);
-        const mode = msg.mode === "island" ? "island" : "arena_1v1";
+        const mode = normalizeRoomMode(msg.mode);
         let id = randomCode(4);
         while (rooms.has(id)) id = randomCode(4);
         const room = {
           id,
-          name: `${client.displayName}'s ${mode === "arena_1v1" ? "1v1 Arena" : "Island"}`,
+          name: `${client.displayName}'s ${roomLabelForMode(mode)}`,
           mode,
           hostId: activePlayerId,
           memberIds: [activePlayerId],
           started: !!msg.autoStart,
           createdAt: Date.now(),
+          teams: {},
           builds: {}
         };
+        syncRoomTeams(room);
         rooms.set(id, room);
         client.roomId = id;
-        client.status = room.started ? mode === "arena_1v1" ? "in_1v1" : "in_island" : "lobby";
+        client.status = room.started ? roomStatusForMode(mode) : "lobby";
         safeSend(ws, { type: "room:joined", room: serializeRoom(room) });
         broadcastPresenceAndRooms();
         for (const fid of prof.friends) pushFriendsState(fid);
@@ -548,7 +595,7 @@ async function start() {
       }
       if (type === "room:quick_join") {
         const pid = activePlayerId;
-        const mode = msg.mode === "island" ? "island" : "arena_1v1";
+        const mode = normalizeRoomMode(msg.mode);
         const candidates = [...rooms.values()].filter((r) => r.mode === mode && r.memberIds.length < 16 && !r.memberIds.includes(pid)).sort((a, b) => b.memberIds.length - a.memberIds.length);
         if (candidates.length > 0) {
           joinRoom(pid, candidates[0].id);
@@ -559,17 +606,19 @@ async function start() {
         while (rooms.has(id)) id = randomCode(4);
         const room = {
           id,
-          name: `${client.displayName}'s ${mode === "arena_1v1" ? "1v1 Arena" : "Island"}`,
+          name: `${client.displayName}'s ${roomLabelForMode(mode)}`,
           mode,
           hostId: activePlayerId,
           memberIds: [activePlayerId],
           started: true,
           createdAt: Date.now(),
+          teams: {},
           builds: {}
         };
+        syncRoomTeams(room);
         rooms.set(id, room);
         client.roomId = id;
-        client.status = mode === "arena_1v1" ? "in_1v1" : "in_island";
+        client.status = roomStatusForMode(mode);
         safeSend(ws, { type: "room:joined", room: serializeRoom(room) });
         broadcastPresenceAndRooms();
         for (const fid of prof.friends) pushFriendsState(fid);
@@ -606,7 +655,7 @@ async function start() {
           safeSend(ws, { type: "notice", level: "error", text: "Friend is offline." });
           return;
         }
-        const mode = msg.mode === "island" ? "island" : "arena_1v1";
+        const mode = normalizeRoomMode(msg.mode);
         let room = client.roomId ? rooms.get(client.roomId) : void 0;
         if (!room || room.mode !== mode) {
           leaveCurrentRoom(activePlayerId);
@@ -614,14 +663,16 @@ async function start() {
           while (rooms.has(id)) id = randomCode(4);
           room = {
             id,
-            name: `${client.displayName}'s Squad`,
+            name: `${client.displayName}'s ${mode === "island_duos" ? "Duos" : "Squad"}`,
             mode,
             hostId: activePlayerId,
             memberIds: [activePlayerId],
             started: client.status !== "lobby",
             createdAt: Date.now(),
+            teams: {},
             builds: {}
           };
+          syncRoomTeams(room);
           rooms.set(id, room);
           client.roomId = id;
           safeSend(ws, { type: "room:joined", room: serializeRoom(room) });
@@ -666,9 +717,13 @@ async function start() {
         return;
       }
       if (type === "player:hit" && client.roomId) {
+        const room = rooms.get(client.roomId);
         const targetId = String(msg.targetPlayerId || "");
         const dmg = Math.max(0, Math.min(250, Number(msg.damage) || 0));
         const targetClient = clients.get(targetId);
+        if (room && room.mode === "island_duos" && room.teams[activePlayerId] && room.teams[activePlayerId] === room.teams[targetId]) {
+          return;
+        }
         if (targetClient && targetClient.roomId === client.roomId && dmg > 0) {
           safeSend(targetClient.ws, {
             type: "peer:hit",
@@ -677,6 +732,37 @@ async function start() {
             damage: dmg,
             weaponName: String(msg.weaponName || "Weapon").slice(0, 28),
             isHeadshot: !!msg.isHeadshot
+          });
+        }
+        return;
+      }
+      if (type === "player:revive" && client.roomId) {
+        const room = rooms.get(client.roomId);
+        const targetId = String(msg.targetPlayerId || "");
+        const targetClient = clients.get(targetId);
+        if (room && room.mode === "island_duos" && targetClient && targetClient.roomId === client.roomId && room.teams[activePlayerId] && room.teams[activePlayerId] === room.teams[targetId]) {
+          safeSend(targetClient.ws, {
+            type: "peer:revive",
+            fromId: activePlayerId,
+            fromName: client.displayName,
+            progress: Math.max(0, Math.min(1, Number(msg.progress) || 0)),
+            completed: !!msg.completed
+          });
+        }
+        return;
+      }
+      if (type === "player:reboot" && client.roomId) {
+        const room = rooms.get(client.roomId);
+        const targetId = String(msg.targetPlayerId || "");
+        const targetClient = clients.get(targetId);
+        if (room && room.mode === "island_duos" && targetClient && targetClient.roomId === client.roomId && room.teams[activePlayerId] && room.teams[activePlayerId] === room.teams[targetId]) {
+          safeSend(targetClient.ws, {
+            type: "peer:reboot",
+            fromId: activePlayerId,
+            fromName: client.displayName,
+            x: Number(msg.x) || 0,
+            y: Number(msg.y) || 0,
+            z: Number(msg.z) || 0
           });
         }
         return;

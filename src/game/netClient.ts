@@ -1,4 +1,5 @@
 import type { BuildPlacement } from './rules';
+import { CONFIGURED_SERVER_URL, resolveWebSocketUrl } from './platform';
 import type {
   BuildEditState,
   CharacterAnimState,
@@ -331,8 +332,11 @@ export class NetClient {
 
   private openSocket(): void {
     if (this.disposed) return;
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${proto}//${window.location.host}/ws`;
+    const url = resolveWebSocketUrl(
+      CONFIGURED_SERVER_URL,
+      window.location.protocol,
+      window.location.host
+    );
     let ws: WebSocket;
     try {
       ws = new WebSocket(url);

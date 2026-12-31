@@ -6,6 +6,7 @@ import { MainMenu } from './components/MainMenu';
 import { TouchControls } from './components/TouchControls';
 import { GameEngine } from './game/engine';
 import { netClient, NetSnapshot, RoomMode } from './game/netClient';
+import { IS_MOBILE_ONLY_BUILD } from './game/platform';
 import { isTypingTarget, resolveTouchControlsActive } from './game/rules';
 import { DEFAULT_KEYBINDS, DEFAULT_SETTINGS, GameMode, GameSettings, HUDState, IslandMapId, SKINS, SkinId, TouchControlsMode, TouchInputState } from './game/types';
 
@@ -161,8 +162,10 @@ export default function App() {
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [netSnap, setNetSnap] = useState<NetSnapshot>(() => netClient.getSnapshot());
 
-  const touchControlsActive = resolveTouchControlsActive(settings.touchControls, hasTouchDevice);
-  const isMobilePort = hasTouchDevice || touchControlsActive;
+  const touchControlsActive = IS_MOBILE_ONLY_BUILD
+    ? true
+    : resolveTouchControlsActive(settings.touchControls, hasTouchDevice);
+  const isMobilePort = IS_MOBILE_ONLY_BUILD || hasTouchDevice || touchControlsActive;
   const autoShootEnabled = touchControlsActive && settings.mobileAutoShoot !== false;
 
   useEffect(() => {
@@ -208,9 +211,11 @@ export default function App() {
           : touchRaw === 'auto'
             ? 'auto'
             : null;
-    const bootTouchMode = touchParam ?? settings.touchControls;
-    const bootTouchActive = resolveTouchControlsActive(bootTouchMode, hasTouchDevice);
-    const bootMobilePort = hasTouchDevice || bootTouchActive;
+    const bootTouchMode = IS_MOBILE_ONLY_BUILD ? 'on' : (touchParam ?? settings.touchControls);
+    const bootTouchActive = IS_MOBILE_ONLY_BUILD
+      ? true
+      : resolveTouchControlsActive(bootTouchMode, hasTouchDevice);
+    const bootMobilePort = IS_MOBILE_ONLY_BUILD || hasTouchDevice || bootTouchActive;
     const effectiveSplitParam = bootMobilePort ? null : splitCountParam;
 
     const bootSettings: GameSettings = {
@@ -308,6 +313,7 @@ export default function App() {
   // Enter/Space starts from Title screen (never intercept typing or P2 Enter fire when ?autostart=1)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (IS_MOBILE_ONLY_BUILD) return;
       if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return;
       if (friendsOpen) return;
       if (
@@ -349,6 +355,7 @@ export default function App() {
   };
 
   const handleToggleTouchpad = () => {
+    if (IS_MOBILE_ONLY_BUILD) return;
     const nextMode: TouchControlsMode = touchControlsActive ? 'off' : 'on';
     handleUpdateSettings({ ...settings, touchControls: nextMode });
   };

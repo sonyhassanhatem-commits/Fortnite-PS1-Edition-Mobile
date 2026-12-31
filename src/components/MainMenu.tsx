@@ -10,6 +10,7 @@ import {
 } from '../game/progression';
 import { BOT_DIFFICULTY_PROFILES, GAME_MODE_LIST, computeLobbySquadSlots, formatKeyCodeLabel, isTypingTarget } from '../game/rules';
 import { RoomSummary } from '../game/netClient';
+import { IS_MOBILE_ONLY_BUILD } from '../game/platform';
 import { downloadGameZip, fetchGameZipSizeLabel } from '../game/zipDownload';
 import {
   BotDifficulty,
@@ -641,19 +642,21 @@ export function MainMenu({
                 </div>
               )}
 
-              <button
-                type="button"
-                data-testid="lobby-touch-toggle"
-                onClick={cycleTouchControlsMode}
-                title="Toggle Cross-Play Mobile Touchpad Controls (Auto / On / Off)"
-                className={`px-2 py-1 sm:py-1.5 rounded-md border fn-ui-font text-[9.5px] sm:text-[10px] font-black uppercase tracking-wide cursor-pointer shadow-md transition-colors whitespace-nowrap ${
-                  touchControlsActive
-                    ? 'bg-[#0ea5e9]/30 border-[#38e4ff] text-[#7cecff]'
-                    : 'bg-[#06183d]/85 border-white/20 text-white/75 hover:text-white'
-                }`}
-              >
-                Touch: {touchControlsActive ? 'ON' : 'OFF'} ({touchMode === 'auto' ? 'Auto' : touchMode === 'on' ? 'On' : 'Off'})
-              </button>
+              {!IS_MOBILE_ONLY_BUILD && (
+                <button
+                  type="button"
+                  data-testid="lobby-touch-toggle"
+                  onClick={cycleTouchControlsMode}
+                  title="Toggle Cross-Play Mobile Touchpad Controls (Auto / On / Off)"
+                  className={`px-2 py-1 sm:py-1.5 rounded-md border fn-ui-font text-[9.5px] sm:text-[10px] font-black uppercase tracking-wide cursor-pointer shadow-md transition-colors whitespace-nowrap ${
+                    touchControlsActive
+                      ? 'bg-[#0ea5e9]/30 border-[#38e4ff] text-[#7cecff]'
+                      : 'bg-[#06183d]/85 border-white/20 text-white/75 hover:text-white'
+                  }`}
+                >
+                  Touch: {touchControlsActive ? 'ON' : 'OFF'} ({touchMode === 'auto' ? 'Auto' : touchMode === 'on' ? 'On' : 'Off'})
+                </button>
+              )}
 
               {touchControlsActive && onToggleAutoShoot && (
                 <button
@@ -1234,42 +1237,48 @@ export function MainMenu({
           </div>
 
           <div className="space-y-2.5 text-xs fn-ui-font">
-            {/* Cross-Play Touchpad Controls Selector */}
+            {/* Mobile Controls & Auto-Shoot */}
             <div className="bg-[#071a45]/75 border border-[#38e4ff]/35 rounded-lg p-2.5">
               <div className="flex items-center justify-between mb-1.5">
-                <span className="font-bold text-[#7cecff] uppercase tracking-wider">Touchpad &amp; Mobile Cross-Play</span>
+                <span className="font-bold text-[#7cecff] uppercase tracking-wider">
+                  {IS_MOBILE_ONLY_BUILD ? 'Mobile Controls' : 'Touchpad & Mobile Cross-Play'}
+                </span>
                 <span className="text-[10px] font-black text-white/80">
-                  {touchControlsActive ? 'Active in Match' : 'Inactive'}
+                  {IS_MOBILE_ONLY_BUILD ? 'Mobile Edition' : touchControlsActive ? 'Active in Match' : 'Inactive'}
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(
-                  [
-                    { id: 'auto', label: 'Auto' },
-                    { id: 'on', label: 'Always On' },
-                    { id: 'off', label: 'Off' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    data-testid={`touch-mode-${opt.id}`}
-                    onClick={() => setTouchControlsMode(opt.id)}
-                    className={`py-1.5 px-2 rounded-md font-extrabold text-[11px] cursor-pointer transition-colors ${
-                      touchMode === opt.id
-                        ? 'bg-[#38e4ff] text-[#05233a]'
-                        : 'bg-[#041232] text-white border border-white/15 hover:bg-[#103075]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[10px] text-sky-200/75 mt-1.5 leading-snug">
-                Auto turns on the floating thumbstick, smoothed aim pad, and build/fire buttons on phones &amp; tablets. Choose Always On to use Touchpad on any device.
-              </p>
+              {!IS_MOBILE_ONLY_BUILD && (
+                <>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'auto', label: 'Auto' },
+                        { id: 'on', label: 'Always On' },
+                        { id: 'off', label: 'Off' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`touch-mode-${opt.id}`}
+                        onClick={() => setTouchControlsMode(opt.id)}
+                        className={`py-1.5 px-2 rounded-md font-extrabold text-[11px] cursor-pointer transition-colors ${
+                          touchMode === opt.id
+                            ? 'bg-[#38e4ff] text-[#05233a]'
+                            : 'bg-[#041232] text-white border border-white/15 hover:bg-[#103075]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-sky-200/75 mt-1.5 leading-snug">
+                    Auto turns on the floating thumbstick, smoothed aim pad, and build/fire buttons on phones &amp; tablets. Choose Always On to use Touchpad on any device.
+                  </p>
+                </>
+              )}
               {touchControlsActive && onToggleAutoShoot && (
-                <label className="mt-2 flex items-center justify-between gap-2 bg-[#041232] border border-[#4ade80]/35 rounded-md px-2.5 py-2 cursor-pointer">
+                <label className={`${IS_MOBILE_ONLY_BUILD ? '' : 'mt-2 '}flex items-center justify-between gap-2 bg-[#041232] border border-[#4ade80]/35 rounded-md px-2.5 py-2 cursor-pointer`}>
                   <div>
                     <div className="font-bold text-[#86efac]">Mobile Auto-Shoot</div>
                     <div className="text-[10px] text-sky-200/75">
@@ -1344,7 +1353,9 @@ export function MainMenu({
             <div className="space-y-3 pt-1">
               <label className="block">
                 <div className="flex justify-between mb-1">
-                  <span className="font-semibold">Mouse sensitivity</span>
+                  <span className="font-semibold">
+                    {IS_MOBILE_ONLY_BUILD ? 'Touch look sensitivity' : 'Mouse sensitivity'}
+                  </span>
                   <span className="tabular-nums text-sky-200">{settings.sensitivity.toFixed(2)}×</span>
                 </div>
                 <input
@@ -1408,7 +1419,7 @@ export function MainMenu({
             </div>
 
             {/* Split-Screen & Controller Setup (Desktop Only — Disabled on Mobile Port) */}
-            {!effectiveMobilePort && (
+            {!IS_MOBILE_ONLY_BUILD && !effectiveMobilePort && (
               <div className="pt-3 border-t border-white/15 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-sky-200 uppercase tracking-wider">Split-Screen &amp; Controllers</span>
@@ -1479,92 +1490,96 @@ export function MainMenu({
               </div>
             )}
 
-            {/* Custom Player 1 Keybinds (Fortnite PC Layout) */}
-            <div className="pt-3 border-t border-white/15">
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-bold text-sky-200 uppercase tracking-wider">Player 1 Keybinds (Fortnite)</span>
-                <button
-                  type="button"
-                  data-testid="reset-keybinds-btn"
-                  onClick={() => {
-                    onMenuClickSound();
-                    setRebindingAction(null);
-                    onUpdateSettings({ ...settings, keybinds: { ...DEFAULT_KEYBINDS } });
-                  }}
-                  className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-extrabold uppercase text-sky-100 cursor-pointer"
-                >
-                  Reset Defaults
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {KEYBIND_LABELS.map(({ action, label }) => {
-                  const waiting = rebindingAction === action;
-                  return (
-                    <button
-                      key={action}
-                      type="button"
-                      data-testid={`keybind-${action}`}
-                      onClick={() => {
-                        onMenuClickSound();
-                        setRebindingAction(waiting ? null : action);
-                      }}
-                      className={`flex items-center justify-between px-2.5 py-1.5 rounded border text-[11px] cursor-pointer transition-colors ${
-                        waiting
-                          ? 'bg-[#ffe824] text-[#0b1936] border-[#ffe824] font-black'
-                          : 'bg-[#071a45]/80 text-white border-white/15 hover:bg-[#103075]'
-                      }`}
-                    >
-                      <span className="truncate pr-1.5">{label}</span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-black tabular-nums ${
-                          waiting ? 'bg-[#0b1936] text-[#ffe824]' : 'bg-black/40 text-[#ffe824]'
+            {/* Custom Player 1 Keybinds (Desktop Only) */}
+            {!IS_MOBILE_ONLY_BUILD && (
+              <div className="pt-3 border-t border-white/15">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="font-bold text-sky-200 uppercase tracking-wider">Player 1 Keybinds (Fortnite)</span>
+                  <button
+                    type="button"
+                    data-testid="reset-keybinds-btn"
+                    onClick={() => {
+                      onMenuClickSound();
+                      setRebindingAction(null);
+                      onUpdateSettings({ ...settings, keybinds: { ...DEFAULT_KEYBINDS } });
+                    }}
+                    className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-extrabold uppercase text-sky-100 cursor-pointer"
+                  >
+                    Reset Defaults
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {KEYBIND_LABELS.map(({ action, label }) => {
+                    const waiting = rebindingAction === action;
+                    return (
+                      <button
+                        key={action}
+                        type="button"
+                        data-testid={`keybind-${action}`}
+                        onClick={() => {
+                          onMenuClickSound();
+                          setRebindingAction(waiting ? null : action);
+                        }}
+                        className={`flex items-center justify-between px-2.5 py-1.5 rounded border text-[11px] cursor-pointer transition-colors ${
+                          waiting
+                            ? 'bg-[#ffe824] text-[#0b1936] border-[#ffe824] font-black'
+                            : 'bg-[#071a45]/80 text-white border-white/15 hover:bg-[#103075]'
                         }`}
                       >
-                        {waiting ? 'Press key...' : formatKeyCodeLabel(activeKeybinds[action])}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <span className="truncate pr-1.5">{label}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-black tabular-nums ${
+                            waiting ? 'bg-[#0b1936] text-[#ffe824]' : 'bg-black/40 text-[#ffe824]'
+                          }`}
+                        >
+                          {waiting ? 'Press key...' : formatKeyCodeLabel(activeKeybinds[action])}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* Download Compressed 1-File Game Section */}
-            <div className="pt-3 border-t border-white/15">
-              <div className="font-bold text-[#ffe824] mb-1.5 flex items-center justify-between">
-                <span>DOWNLOAD ALL GAME FILES</span>
-                <span className="text-[10px] text-sky-200 uppercase bg-[#071a45] px-2 py-0.5 rounded border border-white/10 font-bold">
-                  Compressed · 1 File
-                </span>
+            {/* Download Compressed 1-File Game Section (Web Only) */}
+            {!IS_MOBILE_ONLY_BUILD && (
+              <div className="pt-3 border-t border-white/15">
+                <div className="font-bold text-[#ffe824] mb-1.5 flex items-center justify-between">
+                  <span>DOWNLOAD ALL GAME FILES</span>
+                  <span className="text-[10px] text-sky-200 uppercase bg-[#071a45] px-2 py-0.5 rounded border border-white/10 font-bold">
+                    Compressed · 1 File
+                  </span>
+                </div>
+                <p className="text-[11px] text-sky-100/80 mb-2.5 leading-normal">
+                  All game files, 3D models, textures, audio synthesizer, server, and source code compressed into 1 single archive file.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    data-testid="settings-download-zip-btn"
+                    disabled={zipDownloading}
+                    onClick={handleDownloadZip}
+                    className="flex-1 py-2.5 px-3 rounded-md bg-[#ffe824] hover:bg-[#ffef5c] disabled:opacity-60 text-[#0b1936] font-black fn-font text-sm uppercase tracking-wider text-center flex items-center justify-center gap-2 transition-transform hover:scale-[1.02] shadow-[0_2px_8px_rgba(255,232,36,0.35)] cursor-pointer"
+                  >
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
+                      <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
+                    </svg>
+                    <span>{zipDownloading ? 'Preparing ZIP...' : `Download .ZIP (${zipSizeLabel})`}</span>
+                  </button>
+                  <a
+                    href="/standalone-game.html"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-2.5 px-3 rounded-md bg-[#071a45] hover:bg-[#123680] text-sky-200 hover:text-white font-extrabold text-xs uppercase tracking-wider text-center border border-sky-400/30 flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <span>Open Standalone HTML</span>
+                  </a>
+                </div>
+                {zipError && (
+                  <p className="text-[11px] text-red-300 font-semibold mt-2">{zipError}</p>
+                )}
               </div>
-              <p className="text-[11px] text-sky-100/80 mb-2.5 leading-normal">
-                All game files, 3D models, textures, audio synthesizer, server, and source code compressed into 1 single archive file.
-              </p>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <button
-                  type="button"
-                  data-testid="settings-download-zip-btn"
-                  disabled={zipDownloading}
-                  onClick={handleDownloadZip}
-                  className="flex-1 py-2.5 px-3 rounded-md bg-[#ffe824] hover:bg-[#ffef5c] disabled:opacity-60 text-[#0b1936] font-black fn-font text-sm uppercase tracking-wider text-center flex items-center justify-center gap-2 transition-transform hover:scale-[1.02] shadow-[0_2px_8px_rgba(255,232,36,0.35)] cursor-pointer"
-                >
-                  <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
-                    <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
-                  </svg>
-                  <span>{zipDownloading ? 'Preparing ZIP...' : `Download .ZIP (${zipSizeLabel})`}</span>
-                </button>
-                <a
-                  href="/standalone-game.html"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="py-2.5 px-3 rounded-md bg-[#071a45] hover:bg-[#123680] text-sky-200 hover:text-white font-extrabold text-xs uppercase tracking-wider text-center border border-sky-400/30 flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <span>Open Standalone HTML</span>
-                </a>
-              </div>
-              {zipError && (
-                <p className="text-[11px] text-red-300 font-semibold mt-2">{zipError}</p>
-              )}
-            </div>
+            )}
           </div>
         </div>
       )}
@@ -1584,16 +1599,18 @@ export function MainMenu({
           </div>
           <div className="space-y-2.5 text-[11px] fn-ui-font leading-relaxed text-sky-100/90">
             <p className="text-[#ffe824] font-extrabold">FORTNITE: PlayStation 1 Edition</p>
-            <p>
-              <strong className="text-white">Player 1 (Fortnite PC):</strong> WASD Move · Shift Sprint · Ctrl Crouch ·
-              Space Jump · F Pickaxe · 1–5 Weapons · Q Build · Z/X/C/V Wall/Floor/Stair/Roof · G Edit · E Interact/Loot ·
-              R Reload · B Emote · H Drop
-            </p>
+            {!IS_MOBILE_ONLY_BUILD && (
+              <p>
+                <strong className="text-white">Player 1 (Fortnite PC):</strong> WASD Move · Shift Sprint · Ctrl Crouch ·
+                Space Jump · F Pickaxe · 1–5 Weapons · Q Build · Z/X/C/V Wall/Floor/Stair/Roof · G Edit · E Interact/Loot ·
+                R Reload · B Emote · H Drop
+              </p>
+            )}
             <p>
               <strong className="text-[#38e4ff]">Touchpad &amp; Mobile Cross-Play:</strong> Floating Left Thumbstick + Auto-Sprint ·
               Smoothed Right Aim Pad · Optional Mobile Auto-Shoot on target lock · Fire/Build, Aim Toggle, Slide, Jump/Glide, Interact Hold, Reload, and Emotes.
             </p>
-            {!effectiveMobilePort && (
+            {!IS_MOBILE_ONLY_BUILD && !effectiveMobilePort && (
               <>
                 <p>
                   <strong className="text-[#4ade80]">Controllers (1P–4P Builder Pro):</strong> L-Stick Move/Steer ·
@@ -1609,20 +1626,24 @@ export function MainMenu({
                 </p>
               </>
             )}
-            <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
-              <span className="text-white font-bold">Single-File Archive:</span>
-              <button
-                type="button"
-                data-testid="credits-download-zip-btn"
-                disabled={zipDownloading}
-                onClick={handleDownloadZip}
-                className="text-[#ffe824] hover:text-[#fff176] disabled:opacity-60 font-bold underline cursor-pointer bg-transparent border-0 p-0"
-              >
-                {zipDownloading ? 'Preparing ZIP...' : `Download .ZIP (${zipSizeLabel})`}
-              </button>
-            </div>
-            {zipError && (
-              <p className="text-[11px] text-red-300 font-semibold">{zipError}</p>
+            {!IS_MOBILE_ONLY_BUILD && (
+              <>
+                <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+                  <span className="text-white font-bold">Single-File Archive:</span>
+                  <button
+                    type="button"
+                    data-testid="credits-download-zip-btn"
+                    disabled={zipDownloading}
+                    onClick={handleDownloadZip}
+                    className="text-[#ffe824] hover:text-[#fff176] disabled:opacity-60 font-bold underline cursor-pointer bg-transparent border-0 p-0"
+                  >
+                    {zipDownloading ? 'Preparing ZIP...' : `Download .ZIP (${zipSizeLabel})`}
+                  </button>
+                </div>
+                {zipError && (
+                  <p className="text-[11px] text-red-300 font-semibold">{zipError}</p>
+                )}
+              </>
             )}
           </div>
         </div>
